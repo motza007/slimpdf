@@ -67,7 +67,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
         adManager = new AdMobRewardedManager(this);
         proManager = new ProEntitlementManager(this, (isPro, p, msg) -> {
             if (msg != null) Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
@@ -97,15 +96,6 @@ public class MainActivity extends Activity {
         boolean dark = AppLang.isDark(this);
         theme = new SatinTheme(dark);
 
-        Window w = getWindow();
-        w.setStatusBarColor(theme.surfaceBg);
-        w.setNavigationBarColor(theme.surfaceBg);
-        View decor = w.getDecorView();
-        int flags = decor.getSystemUiVisibility();
-        if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
-        decor.setSystemUiVisibility(flags);
-
         FrameLayout root = new FrameLayout(this);
         root.addView(new AuroraBackdropView(this, theme),
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -125,6 +115,16 @@ public class MainActivity extends Activity {
         root.addView(outer, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        try {
+            Window w = getWindow();
+            w.setStatusBarColor(theme.surfaceBg);
+            w.setNavigationBarColor(theme.surfaceBg);
+            View decor = w.getDecorView();
+            int flags = decor.getSystemUiVisibility();
+            if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            decor.setSystemUiVisibility(flags);
+        } catch (Throwable ignored) {}
         refreshTopPill();
         refreshGaugeAndGrid();
     }
