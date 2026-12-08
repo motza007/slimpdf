@@ -84,9 +84,9 @@ public final class SlimPdfViews {
             oval.set(cx - r, cy - r, cx + r, cy + r);
             c.drawArc(oval, 150f, 240f, false, trackPaint);
             c.drawArc(oval, 150f, 240f * (savedPct / 100f), false, arcPaint);
-            c.drawText("-" + savedPct + "%", cx, cy + SatinTheme.dp(getContext(), 6f), bigText);
-            c.drawText(topLabel, cx, cy + SatinTheme.dp(getContext(), 28f), subText);
-            c.drawText(bottomLabel, cx, SatinTheme.dp(getContext(), 16f), subText);
+            c.drawText("-" + savedPct + "%", cx, cy + SatinTheme.dp(getContext(), 2f), bigText);
+            c.drawText(topLabel, cx, cy + SatinTheme.dp(getContext(), 20f), subText);
+            c.drawText(bottomLabel, cx, cy + SatinTheme.dp(getContext(), 36f), subText);
         }
     }
 }
