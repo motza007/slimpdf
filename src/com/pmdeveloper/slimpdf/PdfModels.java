@@ -1,5 +1,8 @@
 package com.pmdeveloper.slimpdf;
 
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -111,5 +114,37 @@ public final class PdfModels {
     public static int savedPercent(long beforeBytes, long afterBytes) {
         if (beforeBytes <= 0 || afterBytes <= 0 || afterBytes >= beforeBytes) return 0;
         return (int) Math.min(99L, Math.round(((beforeBytes - afterBytes) * 100.0) / beforeBytes));
+    }
+
+    public static boolean toggleFileIncluded(List<PageItem> pages, String uriString) {
+        if (pages == null || uriString == null) return false;
+        boolean anyIncluded = false;
+        for (PageItem p : pages) {
+            if (uriString.equals(p.uriString) && p.included) {
+                anyIncluded = true;
+                break;
+            }
+        }
+        boolean nextState = !anyIncluded;
+        for (PageItem p : pages) {
+            if (uriString.equals(p.uriString)) {
+                p.included = nextState;
+            }
+        }
+        return nextState;
+    }
+
+    public static List<String> removeFilePages(List<PageItem> pages, String uriString) {
+        List<String> removedIds = new ArrayList<>();
+        if (pages == null || uriString == null) return removedIds;
+        Iterator<PageItem> it = pages.iterator();
+        while (it.hasNext()) {
+            PageItem p = it.next();
+            if (uriString.equals(p.uriString)) {
+                removedIds.add(p.id);
+                it.remove();
+            }
+        }
+        return removedIds;
     }
 }

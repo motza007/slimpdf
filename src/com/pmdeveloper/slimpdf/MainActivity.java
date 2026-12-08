@@ -5,8 +5,11 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -33,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -44,6 +48,9 @@ import java.util.Set;
 public class MainActivity extends Activity {
 
     private static final int REQ_PICK_PDF = 701;
+    private static final int[] FILE_TINTS = {
+        0xFFE04F33, 0xFF0284C7, 0xFF059669, 0xFF7C3AED, 0xFFD97706, 0xFFDB2777
+    };
 
     private SatinTheme theme;
     private boolean isThai;
@@ -52,6 +59,9 @@ public class MainActivity extends Activity {
 
     private final List<PageItem> pages = new ArrayList<>();
     private final Map<String, Bitmap> thumbs = new HashMap<>();
+    private final Map<String, Integer> fileColorMap = new HashMap<>();
+    private final Map<String, Long> fileSizes = new HashMap<>();
+    private int nextColorIdx = 0;
     private long originalTotalBytes = 0L;
     private long targetMb = 2L;
     private CompressionPreset activePreset = CompressionPreset.PORTAL_2MB;
@@ -59,6 +69,8 @@ public class MainActivity extends Activity {
     private long lastOutputBytes = 0L;
 
     private CompressionArcView arcView;
+    private HorizontalScrollView fileStripScroll;
+    private LinearLayout fileStripRow;
     private GridLayout pageGrid;
     private TextView statusPill;
     private AlertDialog unlockDialog;
@@ -270,13 +282,43 @@ public class MainActivity extends Activity {
         lp.bottomMargin = SatinTheme.dp(this, 8f);
         card.setLayoutParams(lp);
 
+        fileStripScroll = new HorizontalScrollView(this);
+        fileStripScroll.setHorizontalScrollBarEnabled(false);
+        fileStripRow = new LinearLayout(this);
+        fileStripRow.setOrientation(LinearLayout.HORIZONTAL);
+        fileStripScroll.addView(fileStripRow);
+        LinearLayout.LayoutParams fsLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fsLp.bottomMargin = SatinTheme.dp(this, 6f);
+        card.addView(fileStripScroll, fsLp);
+
         ScrollView sv = new ScrollView(this);
         pageGrid = new GridLayout(this);
         pageGrid.setColumnCount(2);
         sv.addView(pageGrid);
         card.addView(sv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         return card;
+    }
+
+    private int tintForUri(String uri) {
+        Integer existing = fileColorMap.get(uri);
+        if (existing != null) return existing;
+        int tint = FILE_TINTS[nextColorIdx++ % FILE_TINTS.length];
+        fileColorMap.put(uri, tint);
+        return tint;
+    }
+
+    private void recalcOriginalBytes() {
+        Set<String> seen = new HashSet<>();
+        long sum = 0L;
+        for (PageItem item : pages) {
+            if (seen.add(item.uriString)) {
+                Long sz = fileSizes.get(item.uriString);
+                if (sz != null) sum += sz;
+            }
+        }
+        originalTotalBytes = sum;
     }
 
     private LinearLayout buildDock() {
@@ -340,14 +382,19 @@ public class MainActivity extends Activity {
                         for (Bitmap old : thumbs.values()) { if (old != null && !old.isRecycled()) old.recycle(); }
                         thumbs.clear();
                         pages.clear();
+                        fileColorMap.clear();
+                        fileSizes.clear();
+                        nextColorIdx = 0;
                         originalTotalBytes = 0L;
                     }
                     pages.addAll(b.pages);
                     thumbs.putAll(b.thumbs);
-                    originalTotalBytes += b.totalBytes;
+                    fileSizes.putAll(b.fileSizes);
+                    for (PageItem pi : b.pages) tintForUri(pi.uriString);
+                    recalcOriginalBytes();
                     lastOutputBytes = 0L;
                     lastShareUri = null;
-                    refreshGaugeAndGrid();
+                    rebuildUi();
                 });
             } catch (Throwable t) {
                 runOnUiThread(() -> Toast.makeText(this, "PDF read error: " + t.getMessage(), Toast.LENGTH_SHORT).show());
@@ -378,6 +425,84 @@ public class MainActivity extends Activity {
                         activeCount + "/" + pages.size() + AppLang.t(isThai, " หน้าพร้อมบีบอัด", " pages ready"));
             }
         }
+        if (fileStripScroll != null && fileStripRow != null) {
+            fileStripRow.removeAllViews();
+            if (pages.isEmpty()) {
+                fileStripScroll.setVisibility(View.GONE);
+            } else {
+                fileStripScroll.setVisibility(View.VISIBLE);
+                LinkedHashMap<String, List<PageItem>> groups = new LinkedHashMap<>();
+                for (PageItem item : pages) {
+                    groups.computeIfAbsent(item.uriString, k -> new ArrayList<>()).add(item);
+                }
+                for (Map.Entry<String, List<PageItem>> entry : groups.entrySet()) {
+                    final String uri = entry.getKey();
+                    List<PageItem> fPages = entry.getValue();
+                    int inc = 0;
+                    for (PageItem fp : fPages) if (fp.included) inc++;
+                    int tot = fPages.size();
+                    int tint = tintForUri(uri);
+                    String fname = fPages.get(0).sourceName;
+
+                    LinearLayout pill = new LinearLayout(this);
+                    pill.setOrientation(LinearLayout.HORIZONTAL);
+                    pill.setGravity(Gravity.CENTER_VERTICAL);
+                    pill.setBackground(theme.tintedPillDrawable(this, tint, inc == 0));
+                    LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    pLp.rightMargin = SatinTheme.dp(this, 6f);
+                    pill.setLayoutParams(pLp);
+
+                    View dot = new View(this);
+                    GradientDrawable dotBg = new GradientDrawable();
+                    dotBg.setShape(GradientDrawable.OVAL);
+                    dotBg.setColor(tint);
+                    dot.setBackground(dotBg);
+                    LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
+                            SatinTheme.dp(this, 8f), SatinTheme.dp(this, 8f));
+                    dLp.leftMargin = SatinTheme.dp(this, 9f);
+                    dLp.rightMargin = SatinTheme.dp(this, 5f);
+                    pill.addView(dot, dLp);
+
+                    TextView lbl = new TextView(this);
+                    lbl.setText(fname + " (" + inc + "/" + tot + ")" + (inc == 0 ? " [Skip]" : ""));
+                    lbl.setSingleLine(true);
+                    lbl.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                    lbl.setMaxWidth(SatinTheme.dp(this, 165f));
+                    lbl.setTextSize(11.5f);
+                    lbl.setTextColor(inc == 0 ? theme.muted : theme.ink);
+                    lbl.setPadding(0, SatinTheme.dp(this, 6f), SatinTheme.dp(this, 4f), SatinTheme.dp(this, 6f));
+                    lbl.setOnClickListener(v -> {
+                        PdfModels.toggleFileIncluded(pages, uri);
+                        lastOutputBytes = 0L;
+                        refreshGaugeAndGrid();
+                    });
+                    pill.addView(lbl);
+
+                    TextView delBtn = new TextView(this);
+                    delBtn.setText("x");
+                    delBtn.setTextSize(12f);
+                    delBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                    delBtn.setTextColor(theme.muted);
+                    delBtn.setPadding(SatinTheme.dp(this, 6f), SatinTheme.dp(this, 6f),
+                            SatinTheme.dp(this, 10f), SatinTheme.dp(this, 6f));
+                    delBtn.setOnClickListener(v -> {
+                        List<String> removed = PdfModels.removeFilePages(pages, uri);
+                        for (String id : removed) {
+                            Bitmap bmp = thumbs.remove(id);
+                            if (bmp != null && !bmp.isRecycled()) bmp.recycle();
+                        }
+                        fileSizes.remove(uri);
+                        recalcOriginalBytes();
+                        lastOutputBytes = 0L;
+                        lastShareUri = null;
+                        rebuildUi();
+                    });
+                    pill.addView(delBtn);
+                    fileStripRow.addView(pill);
+                }
+            }
+        }
         if (pageGrid != null) {
             pageGrid.removeAllViews();
             if (pages.isEmpty()) {
@@ -393,11 +518,11 @@ public class MainActivity extends Activity {
                 return;
             }
             for (int i = 0; i < pages.size(); i++) {
-                final int idx = i;
                 PageItem item = pages.get(i);
+                int tint = tintForUri(item.uriString);
                 LinearLayout tile = new LinearLayout(this);
                 tile.setOrientation(LinearLayout.VERTICAL);
-                tile.setBackground(theme.cardDrawable(this, 12f));
+                tile.setBackground(theme.tintedCardDrawable(this, 12f, tint));
                 tile.setAlpha(item.included ? 1f : 0.42f);
                 int tp = SatinTheme.dp(this, 6f);
                 tile.setPadding(tp, tp, tp, tp);
@@ -413,17 +538,45 @@ public class MainActivity extends Activity {
                 if (tb != null && !tb.isRecycled()) iv.setImageBitmap(tb);
                 iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 tile.addView(iv, new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, SatinTheme.dp(this, 118f)));
+                        ViewGroup.LayoutParams.MATCH_PARENT, SatinTheme.dp(this, 110f)));
+
+                LinearLayout fileRow = new LinearLayout(this);
+                fileRow.setOrientation(LinearLayout.HORIZONTAL);
+                fileRow.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams frLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                frLp.topMargin = SatinTheme.dp(this, 3f);
+
+                View dot = new View(this);
+                GradientDrawable dotBg = new GradientDrawable();
+                dotBg.setShape(GradientDrawable.OVAL);
+                dotBg.setColor(tint);
+                dot.setBackground(dotBg);
+                LinearLayout.LayoutParams tdLp = new LinearLayout.LayoutParams(
+                        SatinTheme.dp(this, 6f), SatinTheme.dp(this, 6f));
+                tdLp.rightMargin = SatinTheme.dp(this, 4f);
+                fileRow.addView(dot, tdLp);
+
+                TextView fnTv = new TextView(this);
+                fnTv.setText(item.sourceName);
+                fnTv.setSingleLine(true);
+                fnTv.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                fnTv.setTextSize(10.5f);
+                fnTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                fnTv.setTextColor(theme.ink);
+                fileRow.addView(fnTv);
+                tile.addView(fileRow, frLp);
 
                 TextView cap = new TextView(this);
-                cap.setText("#" + (i + 1) + (item.included ? "" : " [Skip]"));
-                cap.setTextColor(theme.ink);
-                cap.setTextSize(11.5f);
+                cap.setText("#" + (i + 1) + " (P." + (item.sourcePageIndex + 1) + ")" + (item.included ? "" : " [Skip]"));
+                cap.setTextColor(theme.muted);
+                cap.setTextSize(11f);
                 cap.setGravity(Gravity.CENTER);
                 tile.addView(cap);
 
                 tile.setOnClickListener(v -> {
                     item.included = !item.included;
+                    lastOutputBytes = 0L;
                     refreshGaugeAndGrid();
                 });
                 pageGrid.addView(tile);

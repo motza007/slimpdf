@@ -38,6 +38,64 @@ public final class SatinTheme {
         return Color.argb(a, r, g, b);
     }
 
+    private int mixColor(int base, int tint, float ratio) {
+        int a = Color.alpha(base);
+        int r = Math.min(255, Math.max(0, Math.round(Color.red(base) * (1f - ratio) + Color.red(tint) * ratio)));
+        int g = Math.min(255, Math.max(0, Math.round(Color.green(base) * (1f - ratio) + Color.green(tint) * ratio)));
+        int b = Math.min(255, Math.max(0, Math.round(Color.blue(base) * (1f - ratio) + Color.blue(tint) * ratio)));
+        return Color.argb(a, r, g, b);
+    }
+
+    public Drawable tintedCardDrawable(Context ctx, float rDp, int accentTint) {
+        GradientDrawable outerShadow = new GradientDrawable();
+        outerShadow.setShape(GradientDrawable.RECTANGLE);
+        outerShadow.setCornerRadius(dp(ctx, rDp + 1.5f));
+        outerShadow.setColor(dark ? 0x44000000 : 0x12101828);
+
+        GradientDrawable innerShadow = new GradientDrawable();
+        innerShadow.setShape(GradientDrawable.RECTANGLE);
+        innerShadow.setCornerRadius(dp(ctx, rDp + 0.5f));
+        innerShadow.setColor(dark ? 0x62000000 : 0x1E101828);
+
+        int tintedBase = mixColor(frostedCard, accentTint, dark ? 0.16f : 0.11f);
+        int tintedTop = mixWhite(tintedBase, dark ? 0.05f : 0.04f);
+        GradientDrawable face = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{tintedTop, tintedBase});
+        face.setShape(GradientDrawable.RECTANGLE);
+        face.setCornerRadius(dp(ctx, rDp));
+        face.setStroke(dp(ctx, 1.1f), (accentTint & 0x00FFFFFF) | (dark ? 0x66000000 : 0x55000000));
+
+        LayerDrawable ld = new LayerDrawable(new Drawable[]{outerShadow, innerShadow, face});
+        ld.setLayerInset(0, 0, dp(ctx, 2f), 0, 0);
+        ld.setLayerInset(1, 0, dp(ctx, 1f), 0, dp(ctx, 1f));
+        ld.setLayerInset(2, 0, 0, 0, dp(ctx, 2.5f));
+        return ld;
+    }
+
+    public Drawable tintedPillDrawable(Context ctx, int accentTint, boolean dimmed) {
+        GradientDrawable shadow = new GradientDrawable();
+        shadow.setShape(GradientDrawable.RECTANGLE);
+        shadow.setCornerRadius(dp(ctx, 20f));
+        shadow.setColor(dark ? 0x48000000 : 0x16101828);
+
+        int base = dimmed ? pillBg : mixColor(pillBg, accentTint, dark ? 0.22f : 0.14f);
+        GradientDrawable face = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{mixWhite(base, dark ? 0.05f : 0.03f), base});
+        face.setShape(GradientDrawable.RECTANGLE);
+        face.setCornerRadius(dp(ctx, 20f));
+        int stroke = dimmed
+                ? (dark ? 0x34FFFFFF : 0x60000000)
+                : ((accentTint & 0x00FFFFFF) | (dark ? 0x80000000 : 0x68000000));
+        face.setStroke(dp(ctx, 1f), stroke);
+
+        LayerDrawable ld = new LayerDrawable(new Drawable[]{shadow, face});
+        ld.setLayerInset(0, 0, dp(ctx, 1.5f), 0, 0);
+        ld.setLayerInset(1, 0, 0, 0, dp(ctx, 1.5f));
+        return ld;
+    }
+
     public Drawable cardDrawable(Context ctx, float rDp) {
         GradientDrawable outerShadow = new GradientDrawable();
         outerShadow.setShape(GradientDrawable.RECTANGLE);

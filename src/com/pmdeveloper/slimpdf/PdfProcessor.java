@@ -40,6 +40,7 @@ public final class PdfProcessor {
     public static final class LoadedBatch {
         public final List<PageItem> pages = new ArrayList<>();
         public final Map<String, Bitmap> thumbs = new HashMap<>();
+        public final Map<String, Long> fileSizes = new HashMap<>();
         public long totalBytes = 0L;
     }
 
@@ -57,7 +58,9 @@ public final class PdfProcessor {
         for (int u = 0; u < uris.size(); u++) {
             Uri uri = uris.get(u);
             String name = queryDisplayName(ctx, uri, "Document_" + (u + 1) + ".pdf");
-            batch.totalBytes += queryFileSize(ctx, uri);
+            long fSize = queryFileSize(ctx, uri);
+            batch.totalBytes += fSize;
+            batch.fileSizes.put(uri.toString(), fSize);
             try (ParcelFileDescriptor pfd = ctx.getContentResolver().openFileDescriptor(uri, "r")) {
                 if (pfd == null) continue;
                 try (PdfRenderer renderer = new PdfRenderer(pfd)) {
